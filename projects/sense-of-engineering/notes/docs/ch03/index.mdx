@@ -799,7 +799,7 @@ function Test_3의_배수가_아니면_끝에_등호가_붙는다() {
 | base64url | 64 | +33% | URL, JWT | `+/` 대신 `-_`, padding 생략 |
 | base85 | 85 | +25% | PDF, git 바이너리 패치 | 4바이트 → 5글자 |
 
-128비트 UUID 하나를 하이픈을 넣은 hex로 쓰면 36글자, base64url로 쓰면 22글자다 (2.8과 연결).
+128비트 UUID 하나를 하이픈을 넣은 hex로 쓰면 36글자, base64url로 쓰면 22글자다.
 
 :::info 자주 나오는 질문 — "`=`는 왜 붙이나요? 없어도 길이로 알 수 있잖아요."
 맞다. 그래서 base64url은 보통 뺀다. 원래 규격이 4글자 단위 정렬을 원했을 뿐이다.
@@ -1052,7 +1052,7 @@ function Test_큰_숫자는_BSON이_더_작다() {
 }
 ```
 
-MongoDB의 기본 ID인 **ObjectId**는 12바이트다. 4바이트 타임스탬프 + 5바이트 랜덤 + 3바이트 카운터. 다음 절의 Snowflake와 같은 발상이다.
+MongoDB의 기본 ID인 **ObjectId**는 12바이트다. 4바이트 타임스탬프 + 5바이트 랜덤 + 3바이트 카운터.
 
 #### 사례: numpy 배열을 BSON에 넣기, 포맷을 모르면 손해 보는 이유
 
@@ -1130,113 +1130,13 @@ footer에 스키마가 있으니 그렇다. 다만 컬럼 단위로 저장해서
 
 - numpy 배열을 Binary로 저장할 때 `dtype`을 빼먹으면 어떤 일이 생길까? endian은 어떨까?
 
-ObjectId 이야기를 잠깐 했다. 타임스탬프 + 랜덤 + 카운터. 왜 이렇게 만들었을까? 다음은 **고유하게 만들기**다.
-
-### 2.8 고유하게 만들기: UUID, Snowflake
-
-**서버끼리 상의하지 않고 고유한 ID를 만드는 방법은 두 가지다. 랜덤에 기대거나, 공간(시간 × 머신 × 순번)을 미리 나눠 두거나.**
-
-서버가 100대다. 서로 연락하지 않고 각자 ID를 찍는데, 절대 겹치면 안 된다. 어떻게 할까? 보통 "랜덤으로"와 "서버 번호를 붙여서"가 나온다. 그 둘이 바로 두 갈래다.
-
-```mermaid
-flowchart TB
-  Q["조율 없이 고유하게 만들려면?"] --> R["랜덤에 기댄다<br/>UUID v4: 122비트 랜덤"]
-  Q --> P["공간을 미리 나눈다<br/>Snowflake: 시간 × 머신 × 순번"]
-  Q --> M["둘을 섞는다<br/>UUID v7: 시간 + 랜덤"]
-```
-
-#### UUID
-
-128비트다. hex 32글자에 하이픈 4개를 넣어 36글자로 쓴다. base64url이면 22글자다(2.5).
-
-- **v4:** 버전 4비트와 variant 2비트를 빼면 122비트가 랜덤이다. 생성 순서와 값의 순서가 무관해서, DB 인덱스에 넣으면 B-tree 아무 데나 꽂힌다. 페이지가 쪼개지고 캐시가 식는다.
-- **v7 (RFC 9562, 2024):** 앞 48비트가 밀리초 단위 Unix 시각이다. 그래서 정렬할 수 있고, 인덱스 끝에 순서대로 붙는다. 뒤쪽은 랜덤(과 선택적으로 카운터)이다.
-
-1,000개씩 만들어서, 만든 순서대로 놓았을 때 값도 정렬되어 있는지 세어 보자.
-
-```jsx live showLineNumbers
-function Test_UUID_v4는_만든_순서와_값의_순서가_무관하다() {
-  const ids = Array.from({ length: 1000 }, () => crypto.randomUUID());
-  const inOrder = ids.filter((id, i) => i > 0 && id > ids[i - 1]).length;
-  return `바로 앞 ID보다 큰 ID: ${inOrder} / 999 — 반쯤. 인덱스 아무 데나 꽂힌다`;
-}
-```
-
-```jsx live noInline showLineNumbers
-// 앞 48비트는 밀리초 시각, 그 뒤는 순번 + 랜덤 (v7 을 간단히 흉내 냈다)
-const v7 = (i) => `${Date.now().toString(16).padStart(12, "0")}-7${i.toString(16).padStart(3, "0")}-${crypto.randomUUID().slice(19)}`;
-
-function Test_UUID_v7은_만든_순서대로_정렬된다() {
-  const ids = Array.from({ length: 1000 }, (_, i) => v7(i));
-  const inOrder = ids.filter((id, i) => i > 0 && id > ids[i - 1]).length;
-  return `바로 앞 ID보다 큰 ID: ${inOrder} / 999 — 전부. 인덱스 끝에 붙는다`;
-}
-
-render(Test_UUID_v7은_만든_순서대로_정렬된다);
-```
-
-#### Snowflake
-
-트위터가 2010년에 만든 64비트 ID다.
-
-| 비트 | 필드 | 뜻 |
-|---|---|---|
-| 1 | 부호 | 항상 0 (양수 유지) |
-| 41 | 타임스탬프 | 기준 시각부터 밀리초. 약 69년 |
-| 10 | 머신 ID | 1,024대 |
-| 12 | 순번 | 밀리초당 4,096개 |
-
-64비트 정수라 DB 인덱스와 궁합이 좋고, UUID의 절반 크기다. 대신 머신 ID를 겹치지 않게 **나눠 주는 관리**가 필요하다. 같은 밀리초에 여러 개를 만들어 보자.
-
-```jsx live noInline showLineNumbers
-const EPOCH = BigInt(1288834974657); // 트위터 기준 시각 (2010-11-04)
-const machine = BigInt(7); // 서버마다 미리 나눠 준 번호
-const make = (ms, seq) => ((ms - EPOCH) << BigInt(22)) | (machine << BigInt(12)) | BigInt(seq);
-
-function Test_같은_밀리초에는_순번만_올라간다() {
-  const now = BigInt(Date.now());
-  return [0, 1, 2].map((seq) => make(now, seq).toString()).join(" / ");
-}
-
-render(Test_같은_밀리초에는_순번만_올라간다);
-```
-
-거꾸로, ID 하나만 있으면 비트를 잘라 언제 만들었는지 꺼낼 수 있다.
-
-```jsx live noInline showLineNumbers
-const EPOCH = BigInt(1288834974657); // 트위터 기준 시각 (2010-11-04)
-const id = BigInt("2113549490114818048"); // 누군가에게 받은 주문번호
-
-function Test_Snowflake_ID에서는_만든_시각이_보인다() {
-  const ms = (id >> BigInt(22)) + EPOCH;
-  return `이 ID는 ${new Date(Number(ms)).toISOString()} 에 만들어졌다`;
-}
-
-render(Test_Snowflake_ID에서는_만든_시각이_보인다);
-```
-
-같은 밀리초에는 맨 뒤 순번만 올라간다. 두 방식의 차이는 결국 **"조율을 언제 하느냐"** 다. UUID는 조율이 없는 대신 확률에 기댄다. Snowflake는 머신 ID를 **미리 한 번** 조율하고, 그 뒤로는 결정적으로 만든다.
-
-:::info 자주 나오는 질문
-- **"UUID 충돌이 정말 없나요?"** 초당 10억 개씩 만들어도 충돌 확률이 50%가 되려면 약 86년이 걸린다. 실무에서 UUID가 겹치면 거의 항상 랜덤 소스 문제다(시드 복제, VM 이미지 복제).
-- **"auto increment를 쓰면 안 되나요?"** DB가 하나면 된다. 여러 대, 여러 리전이 되는 순간 "다음 번호"를 정하는 데 조율 비용이 생긴다. 그것이 이 절의 출발점이다.
-:::
-
-**생각할 문제**
-
-- UUID v7은 앞 48비트가 시각이라 랜덤 비트가 v4보다 적다. 충돌 걱정이 커질까? 같은 밀리초에 몇 개까지 만들어도 괜찮을까?
-
-- Snowflake 서버의 시계가 거꾸로 가면 어떻게 될까?
-
-- 주문번호처럼 사용자에게 보여 줄 ID로 Snowflake를 쓰면 무엇이 새어 나갈까?
-
 :::tip 데이터 형식 미학 체크리스트
 
 **약속이 어디에 적혀 있는가?**
 
 - 바이트 자신이 자기 형식을 알려 주는가(magic, UTF-8의 `10` 접두)? 아니면 확장자나 바깥 파일에 기대는가?
 - 해석법(스키마)을 들고 다니는가, 바깥에 두는가? 그 데이터의 수명에 맞는 선택인가?
-- 바깥 약속(`.proto`의 필드 번호, Snowflake의 시계)이 깨지면 무슨 일이 생기는가?
+- 바깥 약속(`.proto`의 필드 번호)이 깨지면 무슨 일이 생기는가?
 
 **표현력이 필요한 만큼인가?**
 
@@ -1249,55 +1149,6 @@ render(Test_Snowflake_ID에서는_만든_시각이_보인다);
 - 어떤 형식을 쓰는가? 압축하기 / 빨리 읽기 / 스키마 유연성 중 무엇을 얻고 무엇을 내줬는가?
 
 :::
-
-### 2.9 실습 — 저장공간 추측하기
-
-ID 하나가 16바이트인지 8바이트인지가 왜 중요할까? 10억 개면 8 GB 차이다. 그 감각을 연습해 보자.
-
-> **문제:** 사용자 1천만 명이 하루 50개의 이벤트를 남기고, 1년 보관한다. 이벤트 하나가 JSON으로 200바이트, 바이너리로 40바이트일 때 각각 얼마가 필요할까? 30초 동안 **자릿수만** 맞혀 보자.
-
-페르미 추정이다. 정확한 값이 아니라 **자릿수**를 맞추는 연습이다.
-
-1. 레코드 하나가 몇 바이트인가 (필드별로 더한다)
-2. 하루에 몇 개 생기나
-3. 며칠 보관하나
-4. 인덱스, 복제본, 압축률을 곱한다 (인덱스 ×1.5, 복제 ×3, 압축 ×0.3 같은 어림값)
-
-한 단계씩 같이 풀어 보자.
-
-```jsx live noInline showLineNumbers
-const perDay = 10_000_000 * 50; // 사용자 × 하루 이벤트
-
-function Test_JSON_200바이트면_1년에_36TB다() {
-  return `하루 ${perDay.toLocaleString()}건 × 200B × 365일 = ${(perDay * 200 * 365) / 1e12} TB`;
-}
-
-render(Test_JSON_200바이트면_1년에_36TB다);
-```
-
-```jsx live noInline showLineNumbers
-const perDay = 10_000_000 * 50; // 사용자 × 하루 이벤트
-
-function Test_바이너리로_바꾸면_5분의_1이다() {
-  return `40B 로 바꾸면 ${(perDay * 40 * 365) / 1e12} TB`;
-}
-
-render(Test_바이너리로_바꾸면_5분의_1이다);
-```
-
-```jsx live noInline showLineNumbers
-const raw = 36.5;   // TB, JSON 원본
-const replicas = 3; // 복제 3벌
-const index = 1.5;  // 인덱스
-
-function Test_복제와_인덱스를_잊으면_자릿수가_틀린다() {
-  return `원본 ${raw} TB → 실제로는 ${raw * replicas * index} TB`;
-}
-
-render(Test_복제와_인덱스를_잊으면_자릿수가_틀린다);
-```
-
-이제 "어디서 10배가 튀는가"를 찾아 보자. 대부분 **복제본과 인덱스를 잊는다.** 그리고 형식 선택(JSON 200B vs 바이너리 40B)만으로 5배가, 압축(2.6)으로 다시 몇 배가 갈린다. 형식은 취향이 아니라 **청구서**다.
 
 여기까지가 "바이트를 어떻게 끊어 읽나"였다. 이제 그 바이트 **앞뒤에 무엇을 붙이는지**, 왜 붙이는지 보자.
 
@@ -1688,7 +1539,7 @@ jwt.verify(token, key, { algorithms: ["HS256"] });
 | # | 상황 | 생각할 거리 |
 |---|---|---|
 | A | approve에 `discount: 90`을 직접 넣어 보낸다 (위조) | 제안 내용을 누가 기억하나? 클라이언트가 들고 있어도 되나? |
-| B | promotion id를 1, 2, 3… 순서대로 넣어 본다 (추측) | id는 추측할 수 없어야 한다 (2.8 UUID v4, 2.5 base64url) |
+| B | promotion id를 1, 2, 3… 순서대로 넣어 본다 (추측) | id는 추측할 수 없어야 한다 (랜덤 바이트, 2.5 base64url) |
 | C | 다른 사용자가 받은 제안을 자기 것으로 approve한다 (양도) | 제안은 누구 것인가? 로그인 사용자와 대조하나? |
 | D | 같은 approve를 두 번 보낸다 (replay) | 한 번만 쓰이게 하려면 무엇을 기억해야 하나? → **nonce** |
 | E | 일주일 지난 제안을 approve한다 (만료) | 제안에 유효기간이 있나? 어디에 적나? |
@@ -2391,8 +2242,6 @@ render(Test_전이표에_없는_전이는_일어나지_않는다);
 | 2.5 base64 | 6비트씩 끊어 글자로, 33% 더 크다 |
 | 2.6 필요한 정보 vs redundancy | 압축하기 · 빨리 읽기 · 스키마 유연성은 트레이드오프 관계다 |
 | 2.7 self-contained / BSON | 해석법을 들고 다니면 독립적이지만 크다. BSON은 그 값을 치른 형식이다 |
-| 2.8 UUID / Snowflake | 랜덤에 기대거나 공간을 미리 나누거나 |
-| 2.9 저장공간 | 레코드 × 개수 × 기간 × 오버헤드, 자릿수를 맞춘다 |
 | 3.2 덧붙이기 | 경계를 건널 때마다 메타정보가 붙어 헤더가 되고, 헤더가 붙는 곳이 계층의 경계다 |
 | 3.3 nonce | 추측 불가 · 사용자 묶기 · 만료 · 한 번만 · 재시도 구분. 상태를 어디 둘지가 갈림길 |
 | 4.2 IDL | 인터페이스만 공통 언어로 적고 코드는 생성 |
@@ -2436,7 +2285,6 @@ AI는 묻지 않으면 가장 짧은 코드를 가져온다. 그리고 가장 �
 - 모델을 불러오라고 하면 `pickle.load(open(path, "rb"))`나 `torch.load(path)`를 쓴다. 그 파일이 어디서 왔는지는 묻지 않는다.
 - 설정을 읽으라고 하면 `yaml.load`를 쓰고, 계산식을 받으라고 하면 `eval`을 쓴다.
 - 캐시에 넣으라고 하면 `JSON.stringify`로 `Map`과 `Date`를 조용히 망가뜨린다.
-- ID 컬럼을 만들라고 하면 `VARCHAR(36)`에 UUID v4를 넣고, 인덱스가 왜 느려지는지는 말하지 않는다.
 - 병렬화하라고 하면 `multiprocessing.Pool`에 큰 DataFrame을 그대로 넘긴다.
 
 코드는 전부 **돌아간다**. 문제는 "돌아가는가"가 아니라 **"이 형식이 무엇을 표현할 수 있고, 직렬화/역직렬화를 태울 때 무엇을 치르는가"** 이고, 그건 AI에게 시키기 전에 사람이 정하는 의도 결정이다. 그리고 AI가 가져온 코드를 받아 들고 "이 역직렬화기는 함수를 부를 수 있다", "이 헤더에는 version이 없다", "이 재시도는 멱등하지 않다"를 짚어 내는 것이 근거 있는 리뷰다.
@@ -2451,8 +2299,6 @@ AI는 묻지 않으면 가장 짧은 코드를 가져온다. 그리고 가장 �
 - Gorilla: Pelkonen et al., *Gorilla: A Fast, Scalable, In-Memory Time Series Database* (VLDB 2015)
 - [Protocol Buffers — Encoding](https://protobuf.dev/programming-guides/encoding/)
 - [BSON 스펙](https://bsonspec.org/spec.html)
-- UUID: [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562)
-- Twitter, *Announcing Snowflake* (2010)
 - JWT: [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)
 - [Python `pickle` 문서](https://docs.python.org/3/library/pickle.html)의 보안 경고
 - [safetensors](https://github.com/huggingface/safetensors), PyTorch `torch.load(weights_only=True)`
