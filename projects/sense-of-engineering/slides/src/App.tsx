@@ -1,10 +1,10 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { DeckIndex } from "./DeckIndex";
 import { Deck } from "@revealjs/react";
-import RevealHighlight from "reveal.js/plugin/highlight/highlight.esm.js";
+import RevealHighlight from "reveal.js/plugin/highlight";
 import RevealMermaid from "reveal.js-mermaid-plugin/plugin/mermaid/mermaid.js";
-import "reveal.js/dist/reveal.css";
-import "reveal.js/dist/theme/black.css";
+import "reveal.js/reveal.css";
+import "reveal.js/theme/black.css";
 import "reveal.js/plugin/highlight/monokai.css";
 import "./deck.css";
 
