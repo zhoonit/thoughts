@@ -6,7 +6,7 @@ A lecture platform that aggregates per-project **notes** ([Docusaurus](https://d
 
 Tool versions are pinned in [`.tool-versions`](.tool-versions) (managed via [asdf](https://asdf-vm.com/)):
 
-- [Bun](https://bun.sh/) 1.3.14
+- [Bun](https://bun.sh/) 1.4.5
 - Node.js 26.3.1
 
 Install dependencies for the whole workspace:
@@ -63,3 +63,13 @@ bun run --cwd projects/<project-slug>/slides dev
 ```bash
 bun run test
 ```
+
+## Dependency security
+
+Check installed packages against known advisories:
+
+```bash
+bun audit
+```
+
+Some transitive dependencies are forced to patched versions via `overrides` in the root [`package.json`](package.json), because Docusaurus still depends on older, vulnerable majors. Revisit these when upgrading Docusaurus.
