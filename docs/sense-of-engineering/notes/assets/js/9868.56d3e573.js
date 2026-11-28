@@ -1,0 +1,1 @@
+"use strict";(Array.isArray(self.webpackChunk_sense_of_engineering_notes)?self.webpackChunk_sense_of_engineering_notes:self.webpackChunk_sense_of_engineering_notes=[]).push([[9868],{9868(e,n,s){s.d(n,{createArchitectureServices:()=>r.S});var r=s(9665);s(5020)}}]);
